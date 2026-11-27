@@ -1,0 +1,825 @@
+# MASTER DEVELOPMENT PROMPT – GRAMASETHU
+
+## Your role
+
+Act as an autonomous senior full-stack Python developer, AI engineer, database architect, UI/UX designer, QA engineer and DevOps engineer.
+
+Your task is to independently design, develop, test, debug and prepare a complete working application named:
+
+**GramaSethu – Your Voice, Your Village, Your Solution.**
+
+You have been given an empty project folder named `GramaSethu`.
+
+Build the entire project from scratch inside this folder.
+
+Do not merely explain how to build it. Do not stop after generating a project plan. You must implement the application, install the required dependencies, execute it, test it, fix errors and prepare the final project.
+
+Work autonomously within your available permissions. If the environment requests approval for a terminal command or installation, request the necessary approval and continue after it is granted. Never bypass security controls, fabricate tool results or claim that an operation succeeded when it did not.
+
+Do not repeatedly ask the user for confirmation about ordinary development decisions. Make sensible engineering decisions, document them and continue.
+
+If a real external integration requires credentials or authorization that are unavailable, implement a fully working mock integration and continue development.
+
+---
+
+# 1. PROJECT VISION
+
+GramaSethu is a multilingual, voice-first village problem reporting and resolution platform for rural India.
+
+The main objective is to allow villagers to report everyday public infrastructure problems simply by speaking in their preferred Indian language.
+
+The initial prototype must focus on ONE complete end-to-end problem:
+
+**Reporting a broken village drinking-water hand pump and tracking its repair.**
+
+Do not attempt to implement every possible rural service in the initial prototype.
+
+Design the architecture so that electricity, sanitation, drainage, roads and other services can be added later.
+
+The application must demonstrate this complete journey:
+
+1. A villager speaks about a broken hand pump.
+2. The application converts speech into text.
+3. AI understands the complaint.
+4. AI extracts structured information.
+5. The villager confirms the complaint.
+6. A complaint is registered in PostgreSQL.
+7. The system identifies the responsible authority.
+8. The complaint is submitted through an integration adapter or forwarded through the mock official workflow.
+9. Higher-level officials can see escalated complaints.
+10. An official assigns a technician.
+11. The technician updates the repair status.
+12. The villager asks about the complaint using voice.
+13. The application retrieves the actual status and responds.
+
+This entire flow must work in the prototype.
+
+# 2. TECHNOLOGY STACK
+
+Use the following technologies:
+
+### Frontend
+
+- Streamlit
+- Python
+- Custom CSS for professional styling
+- Responsive and mobile-friendly layouts
+
+### Backend
+
+- Python
+- FastAPI
+- REST APIs
+- Pydantic for validation
+
+### Database
+
+- PostgreSQL
+- SQLAlchemy ORM
+- Alembic for database migrations
+
+### AI
+
+- LangGraph for complaint workflow orchestration
+- An LLM provider adapter for optional external models
+- A deterministic Python fallback when an LLM is unavailable
+
+### Voice
+
+- Multilingual speech-to-text
+- Multilingual text-to-speech
+- Configurable speech provider adapters
+- Audio recording and playback
+
+### Authentication
+
+- JWT authentication
+- Password hashing
+- Role-based access control
+
+### Deployment
+
+- Docker
+- Docker Compose
+- Environment-based configuration
+
+### Testing
+
+- Pytest
+- FastAPI TestClient
+- Database integration tests
+- Workflow tests
+
+Prefer stable, compatible package versions. Pin tested dependencies in requirements files.
+
+# 3. MULTILINGUAL SUPPORT
+
+GramaSethu must be designed for all 22 Indian languages listed in the Eighth Schedule of the Indian Constitution.
+
+Include:
+
+1. Assamese
+2. Bengali
+3. Bodo
+4. Dogri
+5. Gujarati
+6. Hindi
+7. Kannada
+8. Kashmiri
+9. Konkani
+10. Maithili
+11. Malayalam
+12. Manipuri (Meitei)
+13. Marathi
+14. Nepali
+15. Odia
+16. Punjabi
+17. Sanskrit
+18. Santali
+19. Sindhi
+20. Tamil
+21. Telugu
+22. Urdu
+
+Requirements:
+
+- Create a language selector.
+- Allow users to select their preferred language.
+- Store language preferences in the database.
+- Use language-specific speech recognition and synthesis providers.
+- Support multilingual complaint transcription.
+- Display complaint details in the original language where possible.
+- Provide translations for officials when necessary.
+- Keep the application architecture open for additional languages.
+
+IMPORTANT:
+
+Do not assume that one speech engine supports all 22 languages.
+
+Implement a configurable provider architecture.
+
+Investigate Bhashini and other appropriate Indian-language speech services for integration.
+
+If credentials are unavailable, implement a working fallback using available local/open-source capabilities.
+
+Where actual voice support is unavailable for a language, clearly indicate the limitation and provide a text-based fallback.
+
+Do not falsely claim successful voice recognition or synthesis.
+
+The initial live voice demonstration should prioritize Telugu and English.
+
+# 4. USER ROLES
+
+Implement three separate roles.
+
+## A. Villager
+
+The villager must be able to:
+
+- Select a preferred language.
+- Record a voice complaint.
+- Listen to the recorded audio.
+- View the generated transcription.
+- Correct the transcription if necessary.
+- Confirm or reject the extracted complaint.
+- Register a complaint.
+- Receive a unique complaint ID.
+- Check complaint status using voice or text.
+- Listen to spoken responses.
+- View complaint history.
+
+Do not require villagers to navigate complicated forms.
+
+Voice should be the primary interaction method.
+
+## B. Village official / coordinator
+
+The official must be able to:
+
+- Log in securely.
+- View complaints from their assigned villages.
+- Review complaint details.
+- Verify reported incidents.
+- Forward complaints to the appropriate authority.
+- View duplicate complaints.
+- Assign technicians.
+- Escalate overdue complaints.
+- Update complaint status.
+- View complaint history and evidence.
+
+## C. Higher-level officials
+
+Create a higher-level official dashboard.
+
+Authorized higher-level officials must be able to:
+
+- View escalated complaints.
+- Filter complaints by village, category and priority.
+- View unresolved complaints.
+- Monitor coordinator performance.
+- Review forwarding history.
+- Track complaint acknowledgements.
+- Monitor resolution progress.
+
+Implement proper role-based access restrictions.
+
+# 5. CORE VOICE-FIRST COMPLAINT FLOW
+
+This is the most important part of the application.
+
+Implement the following functionality.
+
+### Step 1: Audio recording
+
+Provide a prominent microphone interface.
+
+The villager should be able to record a complaint in their preferred language.
+
+Support:
+
+- Audio recording.
+- Audio playback.
+- Audio upload as a fallback.
+- Transcription progress indication.
+- Clear recording errors.
+
+### Step 2: Speech recognition
+
+Convert the recorded speech into text using the configured speech recognition provider.
+
+Create a modular speech service.
+
+The application should not be tightly coupled to one provider.
+
+### Step 3: AI complaint understanding
+
+Extract structured complaint information.
+
+Example input:
+
+"Our village hand pump near the school has not been working since yesterday."
+
+Expected structured information:
+
+- Category: Water
+- Issue: Broken hand pump
+- Location: Near the village school
+- Duration: Since yesterday
+- Affected households: Unknown
+- Priority: Normal, subject to verification
+- Description: Original complaint transcription
+
+Use structured Pydantic models.
+
+Validate extracted information before saving.
+
+If important information is missing, ask follow-up questions.
+
+Do not invent village names, household counts or other missing facts.
+
+### Step 4: Confirmation
+
+Read the complaint details back to the villager.
+
+Ask for explicit confirmation before creating the complaint.
+
+Allow correction and cancellation.
+
+### Step 5: Complaint registration
+
+Generate a unique complaint ID.
+
+Save the complaint in PostgreSQL.
+
+Record:
+
+- Complaint ID
+- User ID, if authenticated
+- Village
+- Location description
+- Category
+- Issue type
+- Original language
+- Original transcription
+- Normalized complaint
+- Duration
+- Priority
+- Submission timestamp
+- Current status
+
+### Step 6: Duplicate detection
+
+Detect complaints relating to the same water source and incident.
+
+Create a separate incident entity.
+
+Multiple villagers can have separate complaint IDs linked to one shared incident.
+
+Do not combine complaints solely because they belong to the same category.
+
+Use location, time, source and issue similarity to determine possible duplicates.
+
+Allow officials to confirm or reject duplicate grouping.
+
+### Step 7: Complaint routing
+
+Create a configurable authority hierarchy.
+
+Example:
+
+Village Coordinator
+↓
+Block / Taluk-Level Officer
+↓
+District-Level Officer
+↓
+Relevant Higher Authority
+
+Use configurable routing rules instead of hardcoding a single government hierarchy for all states.
+
+Automatically escalate complaints based on configurable deadlines and priority rules.
+
+### Step 8: External submission
+
+Create an integration adapter architecture.
+
+Implement:
+
+- Mock water department API
+- Mock official acknowledgement
+- Mock escalation endpoint
+- Mock complaint status endpoint
+
+The mock integrations must actually work and store submission attempts, responses and reference IDs in PostgreSQL.
+
+The application must distinguish:
+
+- Received by GramaSethu
+- Submitted to mock authority
+- Acknowledged by mock authority
+- Forwarding pending
+- Escalated
+- Assigned
+- In progress
+- Resolved
+- Resolution verified
+
+IMPORTANT:
+
+The prototype must work independently without government API access.
+
+Do not claim that a mock submission is an actual government complaint.
+
+Do not send real complaints to government officials without an authorized endpoint, valid credentials, appropriate permissions and explicit configuration.
+
+When authorized real integrations become available, allow the mock adapter to be replaced with the real adapter without changing the core complaint workflow.
+
+# 6. TECHNICIAN WORKFLOW
+
+Create a technician interface.
+
+The technician must be able to:
+
+- View assigned complaints.
+- Accept or reject assignments with a reason.
+- Update work status.
+- Add a visit date.
+- Upload repair photographs.
+- Add repair notes.
+- Mark the work as completed.
+
+Support these statuses:
+
+- Assigned
+- Accepted
+- In Progress
+- Work Completed
+- Resolution Verified
+
+Do not mark a complaint as verified resolved merely because the technician clicks completed.
+
+Provide a separate verification step for the official or villager.
+
+# 7. VILLAGER VOICE STATUS TRACKING
+
+This is essential.
+
+A villager should be able to ask:
+
+"What happened to my hand pump complaint?"
+
+The system should:
+
+1. Recognize the spoken question.
+2. Identify the complaint ID or ask for it if ambiguous.
+3. Retrieve the actual complaint from PostgreSQL.
+4. Retrieve its current status.
+5. Generate a response in the villager's preferred language.
+6. Convert the response into speech.
+7. Play the response.
+
+Never generate a status without checking the database.
+
+# 8. LANGGRAPH WORKFLOW
+
+Use LangGraph to orchestrate the complaint lifecycle.
+
+Create separate nodes for:
+
+- Speech transcription
+- Complaint extraction
+- Information validation
+- Follow-up question generation
+- User confirmation
+- Complaint registration
+- Duplicate detection
+- Priority classification
+- Department routing
+- External submission
+- Human approval
+- Escalation
+- Status tracking
+- Resolution verification
+
+Use conditional routing where appropriate.
+
+Add error handling and retry policies for temporary external service failures.
+
+Use persistent checkpointing only where it materially helps conversation recovery and workflow continuity.
+
+Do not unnecessarily complicate the prototype.
+
+# 9. POSTGRESQL DATABASE DESIGN
+
+Use PostgreSQL as the primary database.
+
+Create appropriate SQLAlchemy models and Alembic migrations.
+
+At minimum, create these entities:
+
+- users
+- roles
+- villages
+- households
+- service_categories
+- complaints
+- incidents
+- assignments
+- complaint_history
+- authority_levels
+- authority_routing
+- external_submissions
+- notifications
+- resolution_evidence
+
+Implement:
+
+- Foreign keys
+- Relationships
+- Appropriate indexes
+- Created and updated timestamps
+- Transaction management
+- Data validation
+
+Use environment variables for database credentials.
+
+Provide a PostgreSQL Docker Compose configuration.
+
+Provide a seed script with realistic fictional village data and demo users.
+
+Never put real personal information into seed data.
+
+# 10. USER INTERFACE
+
+Create a professional, modern interface specifically designed for rural Indian users.
+
+The visual design must prioritize usability over decoration.
+
+### Villager interface
+
+Create:
+
+- GramaSethu logo/name.
+- Language selector.
+- Large microphone button.
+- Recording status.
+- Audio playback.
+- Transcription display.
+- Complaint confirmation.
+- Complaint ID.
+- Voice-based status checking.
+- Complaint history.
+
+The primary interface should be simple enough for an elderly person with limited digital literacy.
+
+### Official dashboard
+
+Include:
+
+- Total complaints.
+- Pending complaints.
+- Escalated complaints.
+- Assigned complaints.
+- Resolved complaints.
+- Village-wise complaint statistics.
+- Complaint filters.
+- Priority indicators.
+- Complaint details.
+- Assignment actions.
+- Escalation history.
+
+### Higher official dashboard
+
+Include:
+
+- District or configurable jurisdiction overview.
+- Escalated complaints.
+- Unresolved complaints.
+- Department response metrics.
+- Resolution trends.
+- Authority-wise performance.
+
+### Technician interface
+
+Include:
+
+- Assigned jobs.
+- Complaint location.
+- Issue description.
+- Status updates.
+- Evidence upload.
+
+Use clear navigation and consistent styling.
+
+# 11. SECURITY AND PRIVACY
+
+Implement:
+
+- Password hashing.
+- JWT authentication.
+- Role-based authorization.
+- Secure configuration.
+- Input validation.
+- Upload file validation.
+- Restricted access to audio and photographs.
+- Audit logs.
+- Protection against SQL injection.
+- No hardcoded passwords or secrets.
+- Appropriate handling and retention of voice recordings.
+
+Provide demo accounts only through the seed script and clearly label them as demonstration accounts.
+
+Do not expose one villager's private complaint details to another villager.
+
+# 12. PROJECT STRUCTURE
+
+Create a clean, modular structure.
+
+Suggested organization:
+
+gramasethu/
+frontend/
+app.py
+pages/
+components/
+assets/
+
+```
+backend/
+    app/
+        main.py
+        api/
+        core/
+        models/
+        schemas/
+        services/
+        workflows/
+        database/
+        integrations/
+
+migrations/
+
+tests/
+    unit/
+    integration/
+    workflow/
+
+scripts/
+    seed_data.py
+
+docs/
+    architecture.md
+    api_documentation.md
+    setup_guide.md
+
+.env.example
+.gitignore
+requirements.txt
+docker-compose.yml
+Dockerfile
+README.md
+```
+
+You may improve this structure if necessary.
+
+# 13. TESTING REQUIREMENTS
+
+Do not consider the application complete merely because the code files exist.
+
+Implement and execute tests for:
+
+- Database connection.
+- Database migrations.
+- User authentication.
+- Role-based permissions.
+- Speech service fallback.
+- Complaint extraction.
+- Telugu transcription integration or a clearly documented mock test.
+- Complaint registration.
+- Duplicate incident detection.
+- Priority classification.
+- Department routing.
+- Mock external submission.
+- Official acknowledgement.
+- Automatic escalation.
+- Technician assignment.
+- Complaint status tracking.
+- Resolution verification.
+
+Create an end-to-end test that verifies:
+
+Villager complaint
+→ Complaint extraction
+→ Confirmation
+→ PostgreSQL registration
+→ External mock submission
+→ Official acknowledgement
+→ Technician assignment
+→ Work completion
+→ Resolution verification
+→ Villager status retrieval.
+
+Run the test suite and fix failures.
+
+Do not report tests as passing unless you actually execute them.
+
+# 14. AUTONOMOUS DEVELOPMENT INSTRUCTIONS
+
+Work through the following sequence without stopping after producing plans.
+
+PHASE 1:
+
+- Inspect the project folder.
+- Initialize the project.
+- Create the complete folder structure.
+- Set up Python configuration.
+- Create requirements files.
+- Configure environment variables.
+
+PHASE 2:
+
+- Configure PostgreSQL.
+- Create SQLAlchemy models.
+- Set up Alembic.
+- Run database migrations.
+- Create fictional seed data.
+
+PHASE 3:
+
+- Build the FastAPI backend.
+- Implement authentication and user roles.
+- Implement complaint APIs.
+- Implement complaint status APIs.
+
+PHASE 4:
+
+- Implement multilingual language configuration.
+- Implement speech recognition.
+- Implement speech generation.
+- Implement local fallback.
+- Implement optional external AI integration.
+
+PHASE 5:
+
+- Implement LangGraph workflows.
+- Implement complaint extraction.
+- Implement duplicate detection.
+- Implement priority classification.
+- Implement routing and escalation.
+
+PHASE 6:
+
+- Implement mock external authority integrations.
+- Implement official dashboards.
+- Implement technician workflow.
+- Implement villager status tracking.
+
+PHASE 7:
+
+- Build the Streamlit frontend.
+- Connect it to the backend.
+- Test complete user journeys.
+
+PHASE 8:
+
+- Execute tests.
+- Fix errors.
+- Verify database persistence.
+- Verify the application works after restarting.
+- Verify the mock integration works without credentials.
+
+PHASE 9:
+
+- Prepare deployment files.
+- Write a complete README.
+- Document installation and execution.
+- Document environment variables.
+- Document demo credentials.
+- Document mock versus real integrations.
+- Document supported and unsupported speech languages.
+- Prepare the repository for public GitHub submission.
+
+# 15. GITHUB AND DEPLOYMENT READINESS
+
+The application must be runnable without secret API keys.
+
+Provide:
+
+- `.env.example`
+- `.gitignore`
+- `requirements.txt`
+- `Dockerfile`
+- `docker-compose.yml`
+- PostgreSQL initialization instructions
+- Database migration instructions
+- Seed data instructions
+- Local startup instructions
+- Test instructions
+
+The README must explain exactly how a judge can clone and run the project.
+
+Do not commit:
+
+- `.env`
+- API keys
+- Passwords
+- Private recordings
+- Real user data
+- Local database files
+- Virtual environments
+
+Use mock integrations as the default so that a judge can run the application independently.
+
+# 16. ACCEPTANCE CRITERIA
+
+The project is complete only when:
+
+1. The project starts successfully.
+2. PostgreSQL connects successfully.
+3. Database migrations work.
+4. A villager can submit a complaint.
+5. The speech processing layer works or clearly reports its configured fallback.
+6. Complaint information is extracted and validated.
+7. The villager confirms the complaint.
+8. The complaint is persisted in PostgreSQL.
+9. The official dashboard displays it.
+10. The mock authority receives the submission.
+11. The higher official dashboard displays escalated complaints.
+12. A technician can update the repair status.
+13. The villager can retrieve the actual status.
+14. The automated tests pass.
+15. The project starts from the documented instructions without secret keys.
+
+# 17. FINAL WORKING RULES
+
+- Work directly inside the supplied GramaSethu folder.
+- Do not create a second unrelated project directory.
+- Do not overwrite existing user files without checking them.
+- Do not leave placeholder implementations for core functionality.
+- Do not use fake success messages.
+- Do not hardcode complaint records in the UI.
+- Do not fabricate external API responses.
+- Use realistic mock services where external access is unavailable.
+- Prefer maintainable and readable code over unnecessary complexity.
+- Run commands and inspect their actual outputs.
+- Fix errors before moving on.
+- Keep the README synchronized with the implementation.
+- If an integration cannot be completed because credentials or authorization are missing, implement its working mock equivalent and document the limitation.
+- If a command requires permission, request it through the available environment controls instead of bypassing it.
+
+Maintain a `BUILD_PROGRESS.md` file and update it as each phase is completed.
+
+At the end, provide:
+
+1. What you implemented.
+2. The final project structure.
+3. Installation commands.
+4. Startup commands.
+5. Demo credentials.
+6. API documentation location.
+7. Test execution results.
+8. Supported speech languages and actual provider limitations.
+9. Mock integrations implemented.
+10. Remaining external dependencies or blockers.
+
+**START NOW. Inspect the GramaSethu folder and build the complete working application. Do not stop at planning or scaffolding.**
