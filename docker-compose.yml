@@ -2,9 +2,9 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: gramasethu
+      POSTGRES_USER: ${POSTGRES_USER:-gramasethu}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: gramasethu
+      POSTGRES_DB: ${POSTGRES_DB:-gramasethu}
     ports: ["5432:5432"]
     volumes: ["postgres_data:/var/lib/postgresql/data"]
     healthcheck:
@@ -19,6 +19,7 @@ services:
         required: false
     environment:
       APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }

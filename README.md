@@ -37,9 +37,9 @@ $env:API_URL="http://localhost:8000"
 python -m streamlit run frontend/app.py
 ```
 
-Visit http://localhost:8501. For local Python development, `.env.example` points to PostgreSQL on `localhost`; if PostgreSQL is unavailable, set `DATABASE_URL=sqlite:///./gramasethu.db`. `docker compose up --build` starts the database, API, and UI together from a clean checkout. Compose loads an optional local `.env`; configure `DATABASE_URL` for the `db` service and provide `SECRET_KEY` through your local environment before shared use. Do not commit `.env`.
+Visit http://localhost:8501. Copy `.env.example` to `.env` and replace every `replace-this-locally` placeholder with private values before starting Compose. `docker compose up --build` starts the database, API, and UI together from a clean checkout. The sample database URL uses the Compose service hostname `db`; for local Python development, change it to `localhost`, or use `DATABASE_URL=sqlite:///./gramasethu.db` if PostgreSQL is unavailable. Configure a private `SECRET_KEY` before shared use. Do not commit `.env`.
 
-`python scripts/seed_data.py` is safe to rerun. The app creates missing tables for local convenience, but use Alembic for schema changes and upgrades. Docker runs migrations before seeding and starting the API.
+`python scripts/seed_data.py` is safe to rerun. Set a private `DEMO_PASSWORD` in `.env` before seeding if the demo accounts need a known login password; otherwise a random password is generated. The app creates missing tables for local convenience, but use Alembic for schema changes and upgrades. Docker runs migrations before seeding and starting the API.
 
 Migration history: `0001_initial` creates the original schema, `0002_evidence_metadata` adds upload metadata, and `0003_public_id_capacity` expands complaint IDs to fit the full random ID. The `0003` downgrade intentionally refuses if longer IDs exist rather than truncating them.
 
@@ -51,7 +51,7 @@ Provider configuration keys are `SPEECH_PROVIDER`, `SPEECH_API_KEY`, `SPEECH_MOD
 
 ## Demo accounts
 
-All demo accounts use password `removed from repository` and are fictional. Change/remove these before any deployment.
+All demo accounts are fictional. Set `DEMO_PASSWORD` locally before seeding to assign them a known password; no demo password is stored in the repository.
 
 | Role | Username |
 |---|---|
