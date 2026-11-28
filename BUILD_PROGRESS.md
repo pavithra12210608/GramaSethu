@@ -1,13 +1,28 @@
-# Build progress
+# Final build status
 
-- [x] Phase 1: project layout, Python dependencies, environment template, Docker files.
-- [x] Phase 2: SQLAlchemy schema for users, roles, villages, households, service categories, complaints, incidents, assignments, history, authority routing, submissions, notifications and evidence; Alembic environment and seed data.
-- [x] Phase 3: FastAPI health, authentication, complaint preview/registration/read/list, assignment and status APIs.
-- [x] Phase 4: 22-language catalog, selected language persistence, modular speech fallback with explicit no-provider behavior.
-- [x] Phase 5: deterministic structured complaint extraction and duplicate incident linkage. LangGraph library is pinned but full graph orchestration is deferred.
-- [x] Phase 6: persisted mock authority acknowledgement, role-protected officials, technician assignment/status and overdue escalation endpoint.
-- [x] Phase 7: Streamlit villager, status, and official dashboard screens.
-- [x] Phase 8: Python compilation, Alembic migration, fictional seed, and local SQLite API workflow tests executed successfully. PostgreSQL container verification was not run in this environment.
-- [x] Phase 9: Docker/Compose and setup/API/limitations documentation.
+## Completed
 
-Voice, real external authority connectivity, scheduled escalation, and full LangGraph recovery require additional implementation/configuration and are documented as limitations.
+- FastAPI, SQLAlchemy, PostgreSQL, Alembic, Streamlit, fictional seed accounts, and self-starting Compose configuration.
+- Villager preview, multi-turn LangGraph collection of location/issue/duration, explicit confirmation, registration, `GS-` complaint ID, and persisted `MOCK-` authority acknowledgement.
+- Coordinator assignment, technician accept/start/complete, validated photo/audio evidence, district evidence review and verification, and villager retrieval of final status/resolution.
+- Role and village authorization, duplicate incident linkage, safe upload storage, manual overdue escalation, and scoped in-app notifications.
+- Three Alembic revisions. Upgrade, downgrade, and re-upgrade were verified on isolated SQLite. Fresh PostgreSQL startup applied all revisions and seeded data.
+- Test results: **21 passed, 0 failed** locally and **21 passed, 0 failed** in the running Docker API container against PostgreSQL. The test suite includes the integrated multi-role flow.
+- Python compilation and `docker compose config` passed.
+- Main Docker stack: PostgreSQL healthy; API and UI running. Host checks: API health/docs 200, Streamlit home 200, Streamlit health `ok`.
+- A separate clean Compose project with fresh volumes built, migrated, seeded, passed 21 API tests, and passed host API/UI checks. Its isolated containers and volumes were removed; the primary project volumes were preserved.
+
+## Partially completed
+
+- Speech/STT/TTS and complaint-understanding provider interfaces and configuration exist. The active providers are honest unconfigured/deterministic fallbacks.
+- LangGraph handles multiple turns, but the client carries state; there is no persistent server-side conversation checkpoint.
+- Escalation is available through a manual district-official endpoint. No scheduler/worker runs automatically.
+- Notifications persist in-app; no SMS, email, or WhatsApp delivery is configured.
+- District official overview is broad and does not implement a configurable multi-district jurisdiction model.
+
+## Not implemented / future work
+
+- Live speech or LLM providers, real government department integration, automatic escalation scheduling, persistent conversation recovery, comprehensive district policy, and production deployment hardening.
+- Visual browser inspection was attempted, but computer-use approval for Chrome was denied. Streamlit was verified through host HTTP and health endpoints, container logs, and the API test suite.
+
+The main Docker project remains up. Its existing PostgreSQL volume was not removed. Clean-start verification used a separate Compose project and separate disposable volumes.
