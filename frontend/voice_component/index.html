@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fff; color: #18352e; }
+    .voice-card { width: 100%; padding: 10px 12px; border: 1px solid #c9d9d2; border-radius: 12px; background: #f6faf8; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    button { min-height: 44px; padding: 9px 16px; border: 0; border-radius: 9px; background: #087f5b; color: #fff; font: 600 16px system-ui, sans-serif; cursor: pointer; }
+    button:hover { background: #06684b; }
+    button:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+    button.secondary { border: 1px solid #9db8ad; background: #fff; color: #18352e; }
+    button.secondary:hover { background: #e8f2ed; }
+    button:disabled { cursor: not-allowed; opacity: .6; }
+    #status { flex: 1 1 210px; min-width: 0; color: #36574d; font-size: 14px; line-height: 1.4; }
+    #status[data-kind="error"] { color: #9c2f25; }
+    #status[data-kind="listening"] { color: #075e46; font-weight: 600; }
+    @media (max-width: 420px) { .voice-card { padding: 9px; } .controls { align-items: stretch; } button { flex: 1 1 120px; } #status { flex-basis: 100%; } }
+  </style>
+</head>
+<body>
+  <section class="voice-card" aria-label="Voice complaint input">
+    <div class="controls">
+      <button id="start" type="button">🎤 Speak</button>
+      <button id="stop" class="secondary" type="button" disabled>Stop</button>
+      <span id="status" role="status" aria-live="polite">Choose Speak and describe the problem.</span>
+    </div>
+  </section>
+  <script>
+    (() => {
+      const READY = "streamlit:componentReady";
+      const RENDER = "streamlit:render";
+      const VALUE = "streamlit:setComponentValue";
+      const HEIGHT = "streamlit:setFrameHeight";
+      const send = (type, data = {}) => window.parent.postMessage({isStreamlitMessage:true, type, ...data}, "*");
+      const startButton = document.getElementById("start");
+      const stopButton = document.getElementById("stop");
+      const status = document.getElementById("status");
+      let locale = "en-IN";
+      let localeSupported = true;
+      let recognizer = null;
+      let isListening = false;
+
+      function setStatus(message, kind = "") {
+        status.textContent = message;
+        status.dataset.kind = kind;
+      }
+
+      function emit(result) {
+        const eventId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+        send(VALUE, {value:{event_id:eventId, ...result}, dataType:"json"});
+      }
+
+      function stopListening() {
+        if (recognizer && isListening) recognizer.stop();
+      }
+
+      function startListening() {
+        if (!localeSupported) {
+          const message = "Voice transcription is not supported by this browser. You can type your answer instead.";
+          setStatus(message, "error");
+          emit({status:"error", message});
+          return;
+        }
+        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Recognition) {
+          const message = "Voice transcription is not supported by this browser. You can type your answer instead.";
+          setStatus(message, "error");
+          emit({status:"error", message});
+          return;
+        }
+
+        try {
+          recognizer = new Recognition();
+          recognizer.lang = locale;
+          recognizer.continuous = false;
+          recognizer.interimResults = false;
+          recognizer.maxAlternatives = 1;
+          recognizer.onstart = () => {
+            isListening = true;
+            startButton.disabled = true;
+            stopButton.disabled = false;
+            setStatus("Listening. Speak naturally, then pause.", "listening");
+          };
+          recognizer.onresult = (event) => {
+            const transcript = Array.from(event.results || [])
+              .map((item) => item[0] && item[0].transcript ? item[0].transcript : "")
+              .join(" ").trim();
+            if (!transcript) {
+              const message = "I did not catch that. Please try again or type your answer.";
+              setStatus(message, "error");
+              emit({status:"empty", message});
+              return;
+            }
+            setStatus("Transcript ready. Review or correct it below.");
+            emit({status:"result", transcript});
+          };
+          recognizer.onerror = (event) => {
+            const messages = {
+              "not-allowed":"Microphone access was blocked. Allow microphone access in your browser and try again.",
+              "service-not-allowed":"The browser speech service is unavailable. You can type your response instead.",
+              "no-speech":"No speech was detected. Please try again in a quiet place.",
+              "audio-capture":"No microphone was found. Connect a microphone or type your response.",
+              "network":"The browser speech service needs an internet connection. You can type your response.",
+              "language-not-supported":"Voice transcription is not supported by this browser. You can type your answer instead."
+            };
+            const message = messages[event.error] || "Speech recognition failed. Please try again or type your response.";
+            setStatus(message, "error");
+            emit({status:"error", message});
+          };
+          recognizer.onend = () => {
+            isListening = false;
+            startButton.disabled = false;
+            stopButton.disabled = true;
+            if (status.dataset.kind === "listening") setStatus("Ready. Choose Speak to try again.");
+          };
+          recognizer.start();
+        } catch (error) {
+          isListening = false;
+          startButton.disabled = false;
+          stopButton.disabled = true;
+          const message = "Could not start the microphone. Check browser permission and try again.";
+          setStatus(message, "error");
+          emit({status:"error", message});
+        }
+      }
+
+      startButton.addEventListener("click", startListening);
+      stopButton.addEventListener("click", stopListening);
+      window.addEventListener("message", (event) => {
+        if (event.data && event.data.type === RENDER && event.data.args) {
+          const args = event.data.args;
+          if (args.language) locale = String(args.language);
+          if (typeof args.supported === "boolean") localeSupported = args.supported;
+          if (args.button_label) startButton.textContent = String(args.button_label);
+        }
+      });
+      window.addEventListener("load", () => send(HEIGHT, {height:78}));
+      send(READY, {apiVersion:1});
+      send(HEIGHT, {height:78});
+    })();
+  </script>
+</body>
+</html>

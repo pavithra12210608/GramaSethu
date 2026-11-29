@@ -3,6 +3,8 @@ import requests
 import streamlit as st
 from frontend.response_feedback import show_api_result
 from frontend.style import STATUS_LABELS, STATUS_MESSAGES, apply_styles
+from frontend.voice_input import apply_voice_event, voice_input
+from frontend.complaint_submission import build_registration_payload
 
 API=os.getenv("API_URL","http://localhost:8000")
 LANGUAGES={"తెలుగు":"te","English":"en","हिन्दी":"hi","தமிழ்":"ta","ಕನ್ನಡ":"kn","বাংলা":"bn","ગુજરાતી":"gu","मराठी":"mr","മലയാളം":"ml","ଓଡ଼ିଆ":"or","ਪੰਜਾਬੀ":"pa","اردو":"ur","অসমীয়া":"as","बड़ो":"brx","डोगरी":"doi","कॉशुर":"ks","कोंकणी":"kok","मैथिली":"mai","মৈতৈলোন্":"mni","नेपाली":"ne","संस्कृतम्":"sa","सাঁওতালি":"sat","سنڌي":"sd","Manipuri":"mni"}
@@ -11,7 +13,8 @@ apply_styles()
 st.title("💧 GramaSethu")
 st.markdown("మీ గొంతు · మీ గ్రామం · మీ పరిష్కారం  |  **Your Voice, Your Village, Your Solution**")
 st.info("Demonstration service · Mock authority only · No real government complaint is filed")
-language_name=st.selectbox("మీ భాష / Your language",list(LANGUAGES))
+language_options=list(LANGUAGES)
+language_name=st.selectbox("మీ భాష / Your language",language_options,index=language_options.index("English"))
 lang=LANGUAGES[language_name]
 st.sidebar.markdown("### GramaSethu services")
 mode=st.sidebar.radio("Choose a service",["Report a water problem","Check complaint status","Official dashboard","Technician workspace"])
@@ -23,71 +26,91 @@ def get(path,headers=None):
 
 if mode=="Report a water problem":
     st.header("Report a water problem")
-    st.markdown("Share a few details so the right team can help.")
-    st.markdown("### 1. Tell us what happened")
-    st.caption("Describe the water problem in your own words. You may type or record it.")
-    st.info("Audio transcription is not available in this demo. You can still record and enter the details below.")
-    recording=st.audio_input("Record your complaint in your language")
-    if recording:
-        st.audio(recording)
-        try:
-            spoken=requests.post(API+"/speech/transcribe",data={"language":lang},files={"audio":(recording.name,recording.getvalue(),recording.type or "audio/wav")},timeout=30).json()
-            st.warning(spoken.get("message","Audio transcription provider is not configured."))
-        except requests.RequestException as e: st.error(f"Could not send recording: {e}")
-    transcript=st.text_area("What happened? / ఏమి జరిగింది?",placeholder="Our village hand pump near the school has not been working since yesterday.",height=120)
-    st.markdown("### 2. Where is the problem?")
-    location=st.text_input("Location / పంపు ఎక్కడ ఉంది?",placeholder="For example, near the village school")
-    st.markdown("### 3. How long has this been happening?")
-    duration=st.text_input("Duration / ఎంతకాలంగా?",placeholder="For example, since yesterday")
-    st.markdown("### 4. Village")
-    village_id=st.number_input("Village demo selection",min_value=1,value=1,help="This demonstration currently uses village 1")
-    st.markdown("### 5. Review your complaint")
-    st.caption("We’ll show you the details before you register the complaint.")
+    st.markdown("Report a broken hand pump in a short conversation. Speak first; type only if you prefer or need to correct the transcript.")
+    st.markdown("### 1 · Speak")
+    st.caption("Choose Speak your complaint and describe the water problem. English (India) is selected by default.")
+    st.caption("Your browser handles speech recognition. GramaSethu receives only the transcript, not a recording. Browser recognition may depend on browser and network support.")
+    st.session_state.setdefault("complaint_transcript","")
+    voice_event=apply_voice_event(voice_input(lang,key="complaint_voice",button_label="🎤 Speak your complaint"),st.session_state,"complaint_voice","complaint_transcript")
+    if voice_event and voice_event["status"]=="result": st.success("I heard you. Review or correct the transcript below.")
+    elif voice_event and voice_event["status"] in {"error","empty"}: st.warning(voice_event.get("message","Please try speaking again or type your response."))
+    transcript=st.text_area("Transcript · review or edit",key="complaint_transcript",placeholder="For example: The hand pump near the village school has been broken since last week.",height=100)
+    st.markdown("### 2 · Understand")
+    st.caption("We use the seeded demo village, Demo Lakshmipur. If the location or duration is unclear, GramaSethu will ask you by voice.")
+    village_id=1
+    location=""
+    duration="Not specified"
+    st.markdown("### 3 · Review and confirm")
+    st.caption("Nothing is registered until you confirm the complaint summary.")
     if st.button("Review my complaint",type="primary",use_container_width=True):
-        if not transcript.strip(): st.error("Please describe the problem.")
+        if not transcript.strip(): st.error("Please speak the problem or type a short description.")
         else:
-            st.session_state.preview={"village_id":int(village_id),"language":lang,"transcript":transcript,"location":location,"duration":duration or "Not specified","confirmed":False}
+            st.session_state.pop("complaint_draft",None)
+            request_draft={"village_id":int(village_id),"language":lang,"transcript":transcript,"location":location,"duration":duration or "Not specified","confirmed":False}
             try:
-                result=post("/complaints/preview",st.session_state.preview).json()
-                st.session_state.extracted=result["data"];st.session_state.workflow_state=result["state"];st.session_state.workflow_missing=result["missing"];st.session_state.workflow_question=result["question"]
+                response=post("/complaints/preview",request_draft)
+                if not response.ok:
+                    show_api_result(response,"Complaint details understood","Could not review complaint")
+                    result=None
+                else: result=response.json()
+                if result:
+                    draft={**request_draft,**result["data"]}
+                    draft.update({"village_id":request_draft["village_id"],"language":request_draft["language"],"transcript":request_draft["transcript"],"location":result["data"].get("location") or request_draft["location"],"duration":result["data"].get("duration") or request_draft["duration"],"confirmed":False})
+                    st.session_state.complaint_draft=draft
+                    st.session_state.workflow_state=result["state"];st.session_state.workflow_missing=result["missing"];st.session_state.workflow_question=result["question"]
             except requests.RequestException as e: st.error(f"API unavailable: {e}")
-    if st.session_state.get("extracted"):
-        d=st.session_state.extracted
-        st.subheader("Please check your complaint details")
+    if st.session_state.get("complaint_draft"):
+        draft=st.session_state.complaint_draft
+        st.subheader("Clarify" if st.session_state.workflow_state!="READY_FOR_CONFIRMATION" else "Confirm")
+        st.markdown(f"**You said:** “{draft['transcript']}”")
         with st.container(border=True):
-            st.write(f"**Issue**  \n{d['issue_type']}")
-            st.write(f"**Village**  \n{d.get('village','')}")
-            st.write(f"**Location**  \n{d['location'] or 'Not provided'}")
-            st.write(f"**How long**  \n{d['duration']}")
-            st.write(f"**Priority**  \n{d['priority']}")
-        st.write(f"**Your words:** {d['description']}")
+            st.write(f"**Issue**  \n{draft['issue_type']}")
+            st.write(f"**Village**  \n{draft.get('village','')}")
+            st.write(f"**Location**  \n{draft['location'] or 'Not provided'}")
+            st.write(f"**How long**  \n{draft['duration']}")
+            st.write(f"**Priority**  \n{draft['priority']}")
+        st.write(f"**Your words:** {draft['description']}")
         if st.session_state.workflow_state!="READY_FOR_CONFIRMATION":
             st.info(st.session_state.workflow_question)
-            answer=st.text_input("Your answer")
+            field=st.session_state.workflow_missing[0]
+            answer_key=f"clarification_{field}"
+            if st.session_state.get("active_clarification")!=field:
+                st.session_state.active_clarification=field
+                st.session_state[answer_key]=""
+            st.markdown("**Speak your answer, or type it below**")
+            voice_event=apply_voice_event(voice_input(lang,key=f"clarification_voice_{field}",button_label="🎤 Speak your answer"),st.session_state,f"clarification_voice_{field}",answer_key)
+            if voice_event and voice_event["status"]=="result": st.success("Answer captured. Review it, then continue.")
+            elif voice_event and voice_event["status"] in {"error","empty"}: st.warning(voice_event.get("message","Please try speaking again or type your answer."))
+            answer=st.text_input("Your answer · review or edit",key=answer_key)
             if st.button("Continue",key="workflow_continue") and answer.strip():
                 missing=st.session_state.workflow_missing
                 field=missing[0]
-                prior=st.session_state.preview
-                turn={**prior,"answer":answer,"answer_for":field}
+                turn={key:draft[key] for key in ("village_id","language","transcript","location","duration")}
+                turn.update({"answer":answer,"answer_for":field})
                 rr=post("/complaints/workflow/turn",turn)
                 if rr.ok:
-                    result=rr.json();st.session_state.extracted=result["extracted"];st.session_state.workflow_state=result["state"];st.session_state.workflow_missing=result["missing"];st.session_state.workflow_question=result["question"]
-                    st.session_state.preview.update({"transcript":result["transcript"],"location":result["location"],"duration":result["duration"] or "Not specified"})
+                    result=rr.json();draft.update(result["extracted"])
+                    draft.update({"village_id":turn["village_id"],"language":turn["language"],"transcript":result["transcript"],"location":result["location"],"duration":result["duration"] or "Not specified","confirmed":False})
+                    st.session_state.complaint_draft=draft
+                    st.session_state.workflow_state=result["state"];st.session_state.workflow_missing=result["missing"];st.session_state.workflow_question=result["question"]
                     st.rerun()
                 else: st.error(rr.text)
         else:
             st.success("All required details are ready. Review and confirm to register.")
         a,b=st.columns(2)
         if st.session_state.workflow_state=="READY_FOR_CONFIRMATION" and a.button("Confirm and register",type="primary",use_container_width=True):
-            payload={**st.session_state.preview,"confirmed":True}
+            payload=build_registration_payload(draft)
             try:
                 r=post("/complaints/workflow/confirm",payload)
                 if r.ok:
-                    data=r.json();ack=data.get("authority") or {};st.success(f"Complaint registered: **{data['complaint_id']}**. Mock authority acknowledgement: **{ack.get('reference_id','pending')}**.")
-                    st.session_state.last_id=data["complaint_id"];st.session_state.pop("extracted",None);st.session_state.pop("workflow_state",None)
+                    data=r.json();ack=data.get("authority") or {};st.success(f"Complaint registered: **{data['complaint_id']}** · Status: **{data['status']}** · Mock acknowledgement: **{ack.get('reference_id','pending')}**.")
+                    st.session_state.last_id=data["complaint_id"];st.session_state.pop("complaint_draft",None);st.session_state.pop("workflow_state",None)
                 else: st.error(r.text)
             except requests.RequestException as e: st.error(f"API unavailable: {e}")
-        if b.button("Edit details",use_container_width=True): st.session_state.pop("extracted",None);st.session_state.pop("workflow_state",None)
+        if b.button("Edit details",use_container_width=True):
+            st.session_state.pop("complaint_draft",None)
+            st.session_state.pop("workflow_state",None)
+            st.session_state.pop("active_clarification",None)
 elif mode=="Check complaint status":
     st.header("Check your complaint")
     complaint_id=st.text_input("Complaint ID",value=st.session_state.get("last_id",""),placeholder="GS-1A2B3C4D")

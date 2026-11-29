@@ -158,12 +158,49 @@ class ComplaintFlowTests(unittest.TestCase):
         result=client.post("/speech/transcribe",data={"language":"te"}).json()
         self.assertEqual(result["text"],"")
         self.assertEqual(result["provider"],"text-fallback")
+        invalid=client.post("/speech/transcribe",data={"language":"en"},files={"audio":("empty.wav",b"not-a-wave","audio/wav")})
+        self.assertEqual(invalid.status_code,415)
         result=client.post("/speech/synthesize",data={"language":"te","text":"Complaint received"}).json()
         self.assertFalse(result["voice_available"])
         self.assertIsNone(result["audio"])
 
+    def test_spoken_complaint_transcript_extracts_landmark_and_duration(self):
+        from backend.app.workflows.complaints import process_complaint_turn
+        result=process_complaint_turn({
+            "village_id":1,
+            "language":"en",
+            "transcript":"The hand pump near the village school has been broken since last week.",
+            "location":"",
+            "duration":"Not specified",
+        })
+        self.assertEqual(result["state"],"READY_FOR_CONFIRMATION")
+        self.assertEqual(result["extracted"]["issue_type"],"Broken hand pump")
+        self.assertEqual(result["extracted"]["location"],"village school")
+        self.assertEqual(result["extracted"]["duration"],"since last week")
+
+    def test_voice_followups_reach_confirmation_and_existing_registration(self):
+        base={"village_id":1,"language":"en","transcript":"The hand pump is broken","location":"","duration":"Not specified"}
+        first=client.post("/complaints/preview",json=base).json()
+        self.assertEqual(first["state"],"NEEDS_LOCATION")
+        location=client.post("/complaints/workflow/turn",json={**base,"answer_for":"location","answer":"Near the village school"}).json()
+        self.assertEqual(location["state"],"NEEDS_DURATION")
+        duration=client.post("/complaints/workflow/turn",json={**location,"answer_for":"duration","answer":"Since last week"}).json()
+        self.assertEqual(duration["state"],"READY_FOR_CONFIRMATION")
+        created=client.post("/complaints/workflow/confirm",json={
+            "village_id":1,
+            "language":"en",
+            "transcript":duration["transcript"],
+            "location":duration["location"],
+            "duration":duration["duration"],
+            "confirmed":True,
+        })
+        self.assertEqual(created.status_code,200,created.text)
+        self.assertEqual(created.json()["workflow_state"],"REGISTERED")
+        self.assertTrue(created.json()["complaint_id"].startswith("GS-"))
+        self.assertEqual(created.json()["status"],"acknowledged")
+
     def test_missing_location_requires_followup_and_registration_rejects(self):
-        data={"village_id":1,"language":"en","transcript":"The hand pump is broken near the school","location":"","duration":"Not specified"}
+        data={"village_id":1,"language":"en","transcript":"The hand pump is broken","location":"","duration":"Not specified"}
         preview=client.post("/complaints/preview",json=data)
         self.assertEqual(preview.json()["state"],"NEEDS_LOCATION")
         self.assertIn("location",preview.json()["missing"])

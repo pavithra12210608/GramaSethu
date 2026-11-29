@@ -20,11 +20,28 @@ def extract_complaint(text: str, location: str, duration: str = "Not specified")
     return ComplaintData(issue_type=issue, asset=asset, location=location or "", landmark=location or "", duration=duration or "Not specified", priority=priority, urgency=priority, description=text)
 
 def infer_duration(text: str) -> str:
-    patterns=(r"since (?:yesterday|today|last night)",r"for \d+\s+(?:hours?|days?|weeks?)",r"\d+\s+(?:hours?|days?|weeks?) ago",r"today",r"yesterday")
+    patterns=(
+        r"\bsince\s+(?:last\s+week|last\s+month|yesterday|today|last\s+night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+        r"\bfor\s+(?:\d+|a|one|two|three|four|five)\s+(?:hours?|days?|weeks?|months?)\b",
+        r"\b(?:\d+|one|two|three|four|five)\s+(?:hours?|days?|weeks?|months?)\s+ago\b",
+        r"\b(?:today|yesterday)\b",
+    )
     for pattern in patterns:
         match=re.search(pattern,text,flags=re.I)
         if match: return match.group(0)
     return ""
+
+def infer_location(text: str) -> str:
+    """Extract a short landmark phrase from common spoken English descriptions."""
+    pattern=(
+        r"\b(?:near|beside|by|opposite|at|next\s+to|in\s+front\s+of)\s+"
+        r"(?:(?:the|a|an)\s+)?(.+?)"
+        r"(?=\s+(?:has|have|had|is|are|was|were|isn't|aren't|hasn't|since|for)\b|[,.;!?]|$)"
+    )
+    match=re.search(pattern,text,flags=re.I)
+    if not match:
+        return ""
+    return re.sub(r"\s+", " ", match.group(1)).strip()[:255]
 
 class ComplaintTurn(TypedDict, total=False):
     village_id: int
@@ -52,6 +69,8 @@ def _collect_turn(state: ComplaintTurn) -> ComplaintTurn:
     if answer and field=="location": location=answer
     elif answer and field=="duration": duration=answer
     elif answer and field=="issue": transcript=(transcript+" "+answer).strip()
+    if not location:
+        location=infer_location(transcript)
     if not duration or duration.casefold() in {"not specified","unknown"}:
         duration=infer_duration(transcript)
     extracted=extract_complaint(transcript,location,duration or "Not specified").model_dump()

@@ -1,123 +1,175 @@
 # GramaSethu
 
-**Your Voice, Your Village, Your Solution.** A voice-first prototype for reporting a broken village drinking-water hand pump and tracking its repair.
+**GramaSethu is a voice-first civic complaint platform prototype that helps rural communities report and track local infrastructure problems.**
 
-This project is a working prototype, not a government service. Submissions go to a clearly labelled local mock water authority and do not create official government complaints.
+This is a working demonstration for a broken village drinking-water hand pump. It records reports in the project database and sends a mock acknowledgement; it does not file complaints with a real government service.
+
+## Problem
+
+Residents reporting a civic problem are often asked to navigate categories, type a description, identify a landmark and explain how long the issue has continued. Typing or completing a long form can be a barrier, especially when the resident would rather describe the problem aloud.
+
+## Solution
+
+GramaSethu starts with a spoken description. The resident reviews and can edit the transcript. The application extracts issue details, asks for missing information, and presents a summary for explicit confirmation before registration. A complaint ID lets the resident check the stored status.
+
+## Key features
+
+- Voice-first complaint registration using browser speech recognition.
+- Editable transcript and typing fallback.
+- Follow-up questions for missing location, issue or duration, with voice answers.
+- Review and explicit confirmation before registration.
+- Unique complaint ID, current status and mock acknowledgement.
+- Complaint status lookup.
+- Role-based coordinator, technician and district-official access.
+- Coordinator assignment, technician status updates and evidence upload, and district-official verification or reopening of completed work.
+- Complaint status transitions are validated by the API.
+- Mock authority workflow clearly identifies that no real government filing occurs.
 
 ## Architecture
 
-- `frontend/app.py`: Streamlit villager, coordinator, technician and district official screens.
-- `backend/app/main.py`: FastAPI auth, complaint, workflow, assignment, evidence, notification and escalation APIs.
-- `backend/app/workflows/complaints.py`: deterministic extraction plus a small LangGraph turn graph. Follow-up state is client-carried between requests; the graph has no persistent server checkpoint.
-- `backend/app/services/speech.py`: STT/TTS provider contract and honest unconfigured provider.
-- `backend/app/integrations/mock_authority.py`: database-persisted local authority acknowledgement (`MOCK-` IDs).
-- `backend/app/models/entities.py` and `migrations/`: SQLAlchemy schema and Alembic history.
+```text
+Villager
+  -> Streamlit UI
+  -> Browser Web Speech API (transcript only)
+  -> FastAPI complaint preview and follow-up workflow
+  -> SQLAlchemy models and PostgreSQL (Docker) or SQLite (local)
+  -> Mock authority acknowledgement
+  -> Coordinator assignment -> Technician work/evidence
+  -> District-official verification -> Complaint status tracking
+```
 
-Every submission remains a prototype record. The mock adapter is not a government service.
+- **Streamlit** renders the villager, status, official and technician screens.
+- **Browser Web Speech API** recognizes speech on supported browsers. GramaSethu receives the transcript, not the microphone recording.
+- **FastAPI** validates requests, handles sign-in and authorization, runs the complaint workflow and exposes the role-based APIs.
+- **LangGraph** orchestrates the deterministic start, extract and validate turns. The client carries follow-up state between requests; there is no persistent graph checkpoint.
+- **SQLAlchemy** maps application records to the database. Docker Compose uses **PostgreSQL**; local development can use SQLite.
+- **Alembic** applies schema migrations before the API seeds data in Compose.
+- The **mock authority** saves a local acknowledgement with a `MOCK-` reference; no external authority is contacted.
+- **Docker** packages the Python services. **Docker Compose** starts the database, API and Streamlit UI together.
 
-## Run locally
+## Run with Docker
 
-Requirements: Python 3.12 and Docker Desktop (for PostgreSQL). From the repository root:
+Requirements: Docker Desktop (Linux containers) and Docker Compose. On a clean clone, no `.env` file or external API key is required.
+
+```powershell
+git clone https://github.com/pavithra12210608/GramaSethu.git
+cd GramaSethu
+docker compose up --build
+```
+
+Open the actual GramaSethu Streamlit application at **http://localhost:8501**. The FastAPI service is at **http://localhost:8000**; its health endpoint is **http://localhost:8000/health** and API documentation is **http://localhost:8000/docs**. Compose exposes the UI on host port `8501` and the API on `8000` by default. Override with `UI_PORT` or `API_PORT` if those ports are occupied.
+
+Compose starts PostgreSQL, waits for its health check, runs `alembic upgrade head`, seeds the fictional demo village and accounts, then starts the API and UI. PostgreSQL is internal to the Compose network and uses trust authentication for this local demo; this configuration is not suitable for production. The Compose API seeds fresh demo accounts with `Demo123!` unless `DEMO_PASSWORD` is set in the shell or `.env` before startup. This is a public demonstration password, never a production credential.
+
+## Run locally on Windows
+
+Use Python 3.12 and PowerShell. For a clean local database, run these commands from the project root:
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-docker compose up -d db
+$env:DATABASE_URL = "sqlite:///./gramasethu.db"
+$env:DEMO_PASSWORD = "Demo123!"
 python -m alembic upgrade head
 python scripts/seed_data.py
-uvicorn backend.app.main:app --reload
+uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-In another terminal, activate the environment and run:
+In a second PowerShell window, from the project root:
 
 ```powershell
-$env:API_URL="http://localhost:8000"
-python -m streamlit run frontend/app.py
+.\.venv\Scripts\Activate.ps1
+$env:API_URL = "http://localhost:8000"
+python -m streamlit run frontend/app.py --server.address 0.0.0.0 --server.port 8501
 ```
 
-Visit http://localhost:8501. Copy `.env.example` to `.env` and replace every `replace-this-locally` placeholder with private values before starting Compose. `docker compose up --build` starts the database, API, and UI together from a clean checkout. The sample database URL uses the Compose service hostname `db`; for local Python development, change it to `localhost`, or use `DATABASE_URL=sqlite:///./gramasethu.db` if PostgreSQL is unavailable. Configure a private `SECRET_KEY` before shared use. Do not commit `.env`.
+Open **http://localhost:8501**. These commands are for an empty/new local database. The app does not delete or recreate an existing database. If an account already exists, `scripts/seed_data.py` does not reset its password.
 
-`python scripts/seed_data.py` is safe to rerun. Set a private `DEMO_PASSWORD` in `.env` before seeding if the demo accounts need a known login password; otherwise a random password is generated. The app creates missing tables for local convenience, but use Alembic for schema changes and upgrades. Docker runs migrations before seeding and starting the API.
+## Demo credentials
 
-Migration history: `0001_initial` creates the original schema, `0002_evidence_metadata` adds upload metadata, and `0003_public_id_capacity` expands complaint IDs to fit the full random ID. The `0003` downgrade intentionally refuses if longer IDs exist rather than truncating them.
+These fictional accounts are for the demonstration only. **Never use these credentials in production.** They are created with the configured `DEMO_PASSWORD`; a clean Docker startup defaults to the public demo password below.
 
-### Environment configuration
+| Role | Username | Password |
+|---|---|---|
+| Villager | `villager1` | `Demo123!` |
+| Coordinator | `coordinator` | `Demo123!` |
+| Technician | `technician` | `Demo123!` |
+| District official | `district` | `Demo123!` |
 
-`DATABASE_URL`, `SECRET_KEY`, `ACCESS_TOKEN_MINUTES`, `APP_ENV`, `API_URL`, `ESCALATION_HOURS`, `UPLOAD_DIR`, and `MAX_UPLOAD_BYTES` control the app/database. Set `SECRET_KEY` through your local environment or `.env` before shared use. The development fallback is not suitable for shared or production environments.
+For local Python seeding, set `$env:DEMO_PASSWORD = "Demo123!"` before `python scripts/seed_data.py`. The script creates these accounts if absent. It deliberately does not replace passwords on accounts already in the database.
 
-Provider configuration keys are `SPEECH_PROVIDER`, `SPEECH_API_KEY`, `SPEECH_MODEL`, `BHASHINI_USER_ID`, `BHASHINI_API_KEY`, `LLM_PROVIDER`, `LLM_API_KEY`, and `LLM_MODEL`. The current build includes the provider interface and deterministic fallback, but no live Bhashini/STT/TTS/LLM adapter. Setting credentials does not enable live processing; the UI and API report providers as unavailable and do not synthesize/transcribe content. Uploaded audio is validated before the honest fallback response.
+## How to demonstrate the application
 
-## Demo accounts
+1. Open **http://localhost:8501** and choose **Report a water problem** in the sidebar.
+2. Press **🎤 Speak your complaint** and say: “Our village hand pump near the school has not been working since yesterday.” Review or edit the transcript and select **Review my complaint**.
+3. If a detail is missing, use the displayed follow-up. Press **🎤 Speak your answer** or type a response; for the location, say: “Near the village school.” Continue until the summary is ready.
+4. Review the issue, village, location, duration and priority. Select **Confirm and register**. Show the generated complaint ID and status.
+5. Choose **Check complaint status**, enter the ID and retrieve the stored status.
+6. For the staff flow, choose **Official dashboard** and sign in as `district`. Open a completed complaint with evidence to verify it or reopen it. The `coordinator` account can assign eligible complaints to the `technician` account.
+7. Choose **Technician workspace**, sign in as `technician`, open an assigned complaint, select an allowed next action, add a work note and select **Update work**. The technician can also upload supported photo/audio evidence.
 
-All demo accounts are fictional. Set `DEMO_PASSWORD` locally before seeding to assign them a known password; no demo password is stored in the repository.
+The available technician actions depend on complaint status. The API allows a technician to accept or reject assigned work, start accepted work, mark in-progress work completed, and resume reopened work. A district official can verify or reopen completed work. Only show transitions that are available for the complaint used in the demo.
 
-| Role | Username |
-|---|---|
-| Villager | `villager1` |
-| Village coordinator | `coordinator` |
-| District official | `district` |
-| Technician | `technician` |
+## Voice feature and fallback
 
-The seeded village is **Demo Lakshmipur**, Telangana. Seed IDs are repeatable; village ID 1 is used by the demo interface.
+Voice input uses the browser **Web Speech API** (`SpeechRecognition` or `webkitSpeechRecognition`). A current Chrome or compatible browser, microphone permission and a secure context are required; `localhost` is accepted for local demos. No paid speech API key is required for the basic flow. Recognition availability can vary by browser, locale and network, so it is not guaranteed to work offline. The application passes the selected language's Indian locale to the browser where mapped.
 
-## API and workflows
+If browser speech recognition or the selected locale is unavailable, the UI explains the issue and keeps the text input usable. The transcript is sent to the complaint API; microphone audio is not uploaded to or stored by GramaSethu. The browser speech service may itself process audio externally. The backend `/speech/transcribe` endpoint is an optional, unconfigured provider path and is not used by the villager browser voice flow.
 
-Interactive API reference: http://localhost:8000/docs. Main routes include `POST /complaints/preview`, multi-turn `POST /complaints/workflow/turn`, explicitly confirmed `POST /complaints/workflow/confirm`, `GET /complaints/{id}`, `POST /auth/token`, `GET /officials/summary`, assignment, state transition, evidence upload/list/download, notifications and manual overdue escalation. Complaint history requires sign-in. A 128-bit opaque complaint ID serves as the villager's capability for an individual anonymous status lookup; treat it as private. Authenticated villagers only see their own linked complaint records. Complaint status is read from the database. Registration requires confirmation plus location, identifiable issue, and duration; the LangGraph flow asks for missing fields. Matching open incidents at the same normalized source and issue reuse one incident while each submission retains its own complaint ID. A shared incident remains open until every linked complaint is resolved.
+## Environment variables
 
-The mock authority stores submission request, acknowledgement, and reference ID in `external_submissions`; its references begin `MOCK-`. Mock responses never imply government filing. Routing rules are represented in `authority_routing`. The prototype provides role-checked official APIs and a basic official dashboard. Notifications are in-app database records only; no SMS, email, or WhatsApp is sent. Escalation is a manual district-official endpoint; no background scheduler is configured.
+The application is designed to start in demo/development mode without external API keys. The optional `.env.example` contains placeholders; copy it to `.env` only when you want local overrides. Never commit `.env` or real secrets.
 
-## Languages and voice
+| Variable | Used by | Meaning and default |
+|---|---|---|
+| `DATABASE_URL` | API/Alembic | Database URL; Python app defaults to `sqlite:///./gramasethu.db`. Compose sets the API's URL to its `db` service. |
+| `COMPOSE_DATABASE_URL` | Compose | Optional API database URL override; defaults to the internal Compose PostgreSQL service. |
+| `POSTGRES_USER`, `POSTGRES_DB` | Compose | PostgreSQL initialization values; default to `gramasethu`. |
+| `API_PORT`, `UI_PORT` | Compose | Host ports; default to `8000` and `8501`. |
+| `DEMO_PASSWORD` | API seeding/local seed | Password assigned when demo accounts are first created; Compose defaults to the public demo-only `Demo123!`. |
+| `SECRET_KEY` | API | Optional JWT signing key. If unset, a random process-local key is generated; tokens do not survive API restarts. Set a private stable value for a shared deployment. |
+| `ACCESS_TOKEN_MINUTES` | API | JWT lifetime in minutes; default `720`. |
+| `API_URL` | Streamlit | API base URL; frontend defaults to `http://localhost:8000`. Compose sets it to `http://api:8000` inside the network. |
+| `ESCALATION_HOURS` | API | Overdue escalation threshold; default `72`. Escalation is manually triggered. |
+| `UPLOAD_DIR`, `MAX_UPLOAD_BYTES` | API | Evidence storage directory and upload limit; defaults to `uploads` and `10000000` bytes. |
 
-The selector/catalog includes all 22 Eighth Schedule languages plus English. Language preferences are stored on seeded user records and a selected language is recorded on each complaint. The interface can record and replay a clip, but speech recognition and speech synthesis are **not configured**. The prototype does **not** claim to transcribe uploaded audio. With no configured Bhashini/provider credentials, the transcription endpoint truthfully asks for text. The working text fallback and transcript editing are available in every language. Telugu and English are prioritized for future live voice integration. No language-specific translation is fabricated.
+## Testing
 
-`SpeechProvider` defines transcription and synthesis contracts with an explicit unconfigured provider. Speech uploads are type/size checked and the service reports that transcription is unavailable until an actual provider adapter is installed; credentials alone do not enable a provider. TTS similarly returns no audio when unavailable. No LLM integration is implemented yet; deterministic extraction is used. Put credentials only in `.env`; see `.env.example`.
-
-## Technician and evidence workflow
-
-Coordinators assign by seeded technician username (`technician`). Technicians see only assigned work and can accept/reject, start work, upload photo/audio evidence and mark work completed. District officials separately verify or reopen completed work. Invalid state transitions are rejected. Evidence is stored under `UPLOAD_DIR` with generated content hashes; downloads require authorization and are scoped to the complaint. Supported evidence is JPEG/PNG/WebP and WAV/MP3/OGG, up to `MAX_UPLOAD_BYTES`.
-
-## Hackathon demo walkthrough
-
-1. In **Report a water problem**, choose Telugu or English, record/replay if desired, and type or edit the transcript. Live speech recognition is unavailable in this build.
-2. Submit a complaint with missing fields to see the follow-up graph ask for location, issue or duration. Answer each question, review the structured details and explicitly confirm.
-3. Keep the displayed `GS-...` complaint ID and `MOCK-...` acknowledgement. The status screen fetches current database status by that private ID.
-4. Open **Official dashboard**, sign in as `coordinator`, and assign a complaint to technician username `technician`.
-5. Open **Technician workspace**, sign in as `technician`, accept the assignment, start work, upload an evidence image/audio clip, then mark work completed.
-6. Open the official dashboard as `district`. Review the uploaded evidence in the complaint details and select **Verify and close**. The villager status screen then reports `Verified`.
-
-The API exposes the same flow at `/docs`, including preview, multi-turn `POST /complaints/workflow/turn`, confirmation `POST /complaints/workflow/confirm`, assignment, status transitions, evidence and escalation. The workflow state is carried by the client across turns; durable conversation checkpoints are not implemented.
-
-## Tests
+Run from the project root:
 
 ```powershell
 python -m pytest -q
+python -m compileall -q backend frontend scripts migrations tests
+docker compose config --quiet
 ```
 
-Tests are also standard-library `unittest` tests, so this works without pytest if needed:
+Pytest covers API workflow, authorization, evidence, tracking and voice event/payload behavior. The test suite uses an isolated temporary SQLite database so it does not alter the local `gramasethu.db` testing data. `compileall` checks Python syntax. Compose config checks that the Compose file and variable interpolation parse; it does not start containers.
 
-```powershell
-python -m unittest discover -s tests -v
-```
+## Current limitations
 
-Tests cover login for every seeded role and bad passwords; complaint preview, confirmation and retrieval; duplicate normalization and distinct issues; cross-village and cross-villager access; technician assignment/ownership and invalid transitions; file content/path/auth checks; evidence-gated official verification; overdue escalation idempotence; scoped notifications; mock acknowledgements; the multi-turn graph; deterministic extraction; and honest STT/TTS fallback. For a clean database-backed run, start PostgreSQL, apply migrations, then seed first.
+- This is a focused prototype for a seeded village and water-pump reporting scenario.
+- The authority adapter is a local mock; no real government complaint is filed.
+- Browser speech support, Indian-language coverage and network availability vary. Typing remains available.
+- Complaint extraction is deterministic and does not use an LLM.
+- Notifications are stored in the app; no SMS, email or WhatsApp is sent.
+- Escalation is manually invoked; no scheduler runs in the background.
+- A production launch would need field testing, a real service-owner agreement/integration, privacy review, and stronger deployment authentication, secret management and database security.
 
-## Structure
+## Hackathon demo: what to look for
+
+**Voice complaint -> transcript -> follow-up -> confirmation -> registration -> complaint ID -> status -> official dashboard -> technician workflow.** The pitch deck and timed product demo script are in `docs/round2-pitch-deck.md` and `docs/round2-demo-script.md`; the text-based pitch deck PDF is `output/pdf/gramasethu-round2-pitch-deck.pdf`.
+
+## Project structure
 
 ```text
-backend/app/{api,core,database,integrations,models,services,workflows}
-frontend/app.py
-migrations/                 Alembic environment and three additive revisions
-scripts/seed_data.py        Fictional role and village data
-tests/test_workflow.py
-docker-compose.yml          PostgreSQL, API, Streamlit
+backend/                    FastAPI, models, services and complaint workflow
+frontend/                   Streamlit screens and browser speech component
+migrations/                 Alembic database migrations
+scripts/                    Demo data seeding
+tests/                      Isolated API and frontend regression tests
+docs/                       Pitch-deck source and demo script
+output/pdf/                 Reviewer pitch-deck PDF
+Dockerfile                  Python image used by API and UI services
+docker-compose.yml           PostgreSQL, API and Streamlit services
 ```
-
-## Future enhancements and current limitations
-
-Implemented: FastAPI, Streamlit villager submission/status flow, coordinator/technician/district screens, SQLAlchemy records, PostgreSQL configuration, SQLite development fallback, Alembic schema with additive evidence metadata revision, fictional seed accounts, JWT/role checks, deterministic complaint extraction and a LangGraph multi-turn missing-field flow, incident linking including closed-incident separation, persisted mock authority receipt, assignment/state transition enforcement, scoped evidence upload/review/download, notifications, and manual overdue escalation.
-
-Not yet implemented: live Bhashini/LLM/STT/TTS adapters or transcription from recorded audio, server-side multi-turn recovery, automatic scheduled escalation, real government routing/submission, comprehensive district jurisdiction policy, and production hardening. No external notification delivery is present. The app does not claim these capabilities.
-
-Potential next steps are real provider adapters with language coverage tests, server-side conversation checkpoints, configurable jurisdiction policies, an escalation scheduler, and deployment-grade secret rotation, monitoring, and retention controls.

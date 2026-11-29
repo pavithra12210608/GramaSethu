@@ -27,4 +27,4 @@ def seed():
             if not db.scalar(select(AuthorityLevel).where(AuthorityLevel.level==level)): db.add(AuthorityLevel(level=level,name=name))
         if not db.scalar(select(AuthorityRouting).where(AuthorityRouting.category=="Water")): db.add(AuthorityRouting(category="Water",authority_name="Mock Water Department",target_level=1))
         db.commit()
-if __name__=="__main__": seed(); print("Fictional demo data ready. Set DEMO_PASSWORD before seeding to use a known login password.")
+if __name__=="__main__": seed(); print("Fictional demo data ready. Set DEMO_PASSWORD locally before seeding if a known login password is needed.")

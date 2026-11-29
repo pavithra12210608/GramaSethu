@@ -14,12 +14,14 @@ env/
 *.log
 .DS_Store
 Thumbs.db
+*.bundle
+tmp/
 
 uploads/
 recordings/
 *.wav
 *.mp3
+gramasethu.db
 
 .vscode/
 .idea/
-gramasethu.db
